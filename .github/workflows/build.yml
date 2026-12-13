@@ -1,28 +1,66 @@
-name: Build GEDO X APP MAKER APK
+name: GEDO X User APK Builder
+
 on:
-  workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - 'build-*'
+    paths:
+      - 'incoming/project.zip'
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout project
         uses: actions/checkout@v4
-      - name: Set up Java
+
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Gradle
+
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build Debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+
+      - name: Extract user project
+        run: |
+          mkdir source
+          unzip incoming/project.zip -d source
+
+      - name: Locate Android project
+        run: |
+          PROJECT_DIR=$(find source -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -print -quit | xargs -r dirname)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Android Gradle project not found"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Build Android APK
+        run: |
+          cd "$PROJECT_DIR"
+
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
+
+      - name: Upload generated APK
         uses: actions/upload-artifact@v4
         with:
-          name: GEDO-X-APP-MAKER
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: GEDO-X-USER-APK
+          path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
+          retention-days: 7
