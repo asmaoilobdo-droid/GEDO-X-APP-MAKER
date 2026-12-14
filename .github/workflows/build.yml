@@ -2,11 +2,6 @@ name: GEDO X User APK Builder
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - 'build-*'
-    paths:
-      - 'incoming/project.zip'
 
 permissions:
   contents: read
