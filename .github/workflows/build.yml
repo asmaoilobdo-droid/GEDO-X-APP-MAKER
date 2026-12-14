@@ -1,6 +1,7 @@
 name: GEDO X User APK Builder
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - 'build-*'

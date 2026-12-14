@@ -7,7 +7,11 @@
     "start": "node server.js"
   },
   "dependencies": {
+    "@octokit/rest": "^22.0.1",
+    "archiver": "^8.0.0",
+    "dotenv": "^18.0.10",
     "express": "^5.1.0",
+    "jszip": "^3.10.2",
     "multer": "^2.0.2"
   }
 }
