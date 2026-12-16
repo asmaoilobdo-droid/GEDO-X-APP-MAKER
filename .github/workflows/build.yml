@@ -9,8 +9,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout project
+      - name: Checkout user project
         uses: actions/checkout@v4
 
       - name: Setup Java
@@ -19,6 +20,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -26,8 +30,8 @@ jobs:
 
       - name: Extract user project
         run: |
-          mkdir source
-          unzip incoming/project.zip -d source
+          mkdir -p source
+          unzip -q incoming/project.zip -d source
 
       - name: Locate Android project
         run: |
@@ -36,11 +40,35 @@ jobs:
             -print -quit | xargs -r dirname)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Android Gradle project not found"
+            echo "ERROR: Android Gradle project not found"
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/build.gradle.kts" ]; then
+            echo "ERROR: Root Gradle build file not found"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project: $PROJECT_DIR"
+
+      - name: Install Android SDK packages
+        run: |
+          COMPILE_SDK=$(grep -RhoE \
+            'compileSdk(Version)?[[:space:]]*(=| )[[:space:]]*[0-9]+' \
+            source --include='*.gradle' --include='*.gradle.kts' \
+            | grep -oE '[0-9]+' | tail -n 1)
+
+          if [ -z "$COMPILE_SDK" ]; then
+            COMPILE_SDK=35
+          fi
+
+          echo "Installing Android platform $COMPILE_SDK"
+
+          sdkmanager "platform-tools" \
+            "platforms;android-${COMPILE_SDK}" \
+            "build-tools;35.0.0"
 
       - name: Build Android APK
         run: |
@@ -53,10 +81,23 @@ jobs:
             gradle --no-daemon assembleDebug
           fi
 
+      - name: Verify generated APK
+        run: |
+          APK=$(find "$PROJECT_DIR" -type f \
+            -path '*/build/outputs/apk/debug/*.apk' \
+            -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK file was not generated"
+            exit 1
+          fi
+
+          echo "APK generated successfully: $APK"
+
       - name: Upload generated APK
         uses: actions/upload-artifact@v4
         with:
           name: GEDO-X-USER-APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: ${{ env.PROJECT_DIR }}/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
